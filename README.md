@@ -41,9 +41,11 @@ See `src/core/qris.ts` for the full API surface.
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Start Vite dev server |
-| `npm run build` | Compile TypeScript + bundle library |
+| `npm run build` | Type-check and build the library and web app |
+| `npm run build:lib` | Build the library to `dist/core` |
+| `npm run build:web` | Build the web app to `dist/app` |
 | `npm test` | Run Vitest test suite |
-| `npm run preview` | Preview production build |
+| `npm run preview` | Preview the production web app |
 
 ## API
 

@@ -13,3 +13,5 @@
 - 15 unit tests covering parse, CRC, makeDynamic, and round-trip
 - Vite library build configuration (ES + UMD)
 - Project scaffolding (TypeScript strict mode, Vitest, Vite)
+- Separate production builds for the library (`dist/core`) and web app (`dist/app`)
+- Web app manifest metadata

@@ -40,6 +40,5 @@ The project is structured as a library (`src/core/`) with an optional app (`src/
 
 ## What's next
 
-1. Add a dedicated production build for the web app alongside the library build.
-2. Add PWA assets and a service worker for offline use.
-3. Test camera scanning and generated QRIS payloads on physical devices.
+1. Add PWA icons and a service worker for offline use.
+2. Test camera scanning and generated QRIS payloads on physical devices.

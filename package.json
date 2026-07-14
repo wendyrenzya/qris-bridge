@@ -17,8 +17,10 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
+    "build": "tsc --noEmit && npm run build:lib && npm run build:web",
+    "build:lib": "vite build && tsc --project tsconfig.lib.json",
+    "build:web": "vite build --config vite.app.config.ts",
+    "preview": "vite preview --config vite.app.config.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
