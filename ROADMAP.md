@@ -7,13 +7,13 @@
 - [x] **Amount input** - User enters transaction amount
 - [x] **Dynamic QR display** - Render the resulting dynamic QR code
 - [x] **Download** - Save the generated QR image
-- [ ] **Share** - Share the generated QR image with the Web Share API
+- [x] **Share** - Share the generated QR image with the Web Share API
 
 ## Future
 
-- [ ] **PWA support** — Offline-capable, manifest already linked (need service worker via `vite-plugin-pwa`)
-- [ ] **History** — Save recent transactions locally
-- [ ] **Merchant lookup** — Resolve merchant name/logo from GUID
-- [ ] **Batch QR** — Generate multiple amount variants from a single scan
+- [x] **PWA support** — Installable manifest, app icons, and offline asset caching via `vite-plugin-pwa`
+- [x] **History** — Save recent transactions locally and reopen generated QR codes
+- [x] **Saved merchant QRIS** — Reuse a static QRIS stored locally for each sale
+- [ ] **Sales integration** — Generate one dynamic QRIS from the current sale total
 - [ ] **QRIS validation API** — Expose validation as a standalone endpoint
 - [ ] **i18n** — English + Bahasa Indonesia

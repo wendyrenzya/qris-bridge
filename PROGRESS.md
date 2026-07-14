@@ -1,10 +1,10 @@
 # Progress
 
-Last updated: 2026-07-14
+Last updated: 2026-07-15
 
 ## Current state
 
-**Core library and initial web app are implemented.** Parsing, modification, generation, and scanning logic lives in `src/core/`. The UI in `src/app/` supports camera scanning, image upload, amount entry, dynamic QR rendering, and PNG download.
+**Core library, web app, and PWA support are implemented.** Parsing, modification, generation, and scanning logic lives in `src/core/`. The UI in `src/app/` supports camera scanning, image upload, amount entry, dynamic QR rendering, local transaction history, PNG download, and native file sharing on compatible devices. The production app includes installable metadata and an auto-updating service worker for offline use.
 
 ## What was built last
 
@@ -17,6 +17,11 @@ Last updated: 2026-07-14
 - `src/core/parser.test.ts` - tests for parsing, validation, static-to-dynamic conversion, and round-trip behavior
 - Vite library mode build producing ES + UMD bundles
 - Responsive single-page UI in `src/app/`
+- PWA manifest, install icons, and Workbox-powered offline asset caching
+- Web Share API integration for generated QR images
+- Local history for the 10 most recent transactions with offline QR reopening
+- Saved static merchant QRIS for repeated local transactions without rescanning
+- Public usage and Laundry App WebView integration documentation
 
 ## Key decisions
 
@@ -40,5 +45,5 @@ The project is structured as a library (`src/core/`) with an optional app (`src/
 
 ## What's next
 
-1. Add PWA icons and a service worker for offline use.
-2. Test camera scanning and generated QRIS payloads on physical devices.
+1. Implement the Laundry App integration documented in `laundry-app.md` when requested.
+2. Test installation, offline use, camera scanning, sharing, and generated QRIS payloads on physical devices.

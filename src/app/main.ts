@@ -1,9 +1,9 @@
 import { parseQRIS, makeDynamic, generateQRIS, generateQRISDataURL, createScanner } from '../core/index';
-import { QRISParseError } from '../core/parser';
+import { QRISParseError, QRISErrorCode } from '../core/parser';
 
 // ── State ──────────────────────────────────────────────
 
-type AppState = 'idle' | 'scanning' | 'amount-input' | 'generating' | 'result' | 'error';
+type AppState = 'idle' | 'scanning' | 'uploading' | 'amount-input' | 'generating' | 'result' | 'error';
 
 interface AppData {
   state: AppState;
@@ -13,6 +13,21 @@ interface AppData {
   amount: string;
   dynamicPayload: string;
   errorMessage: string;
+}
+
+interface HistoryEntry {
+  id: string;
+  merchantName: string;
+  merchantCity: string;
+  amount: string;
+  dynamicPayload: string;
+  createdAt: number;
+}
+
+interface SavedMerchant {
+  rawPayload: string;
+  merchantName: string;
+  merchantCity: string;
 }
 
 function freshData(): AppData {
@@ -30,6 +45,9 @@ function freshData(): AppData {
 let data = freshData();
 
 const QUICK_AMOUNTS = [10_000, 25_000, 50_000, 100_000, 200_000, 500_000];
+const HISTORY_KEY = 'qris-bridge-history';
+const HISTORY_LIMIT = 10;
+const MERCHANT_KEY = 'qris-bridge-merchant';
 
 let scanner: ReturnType<typeof createScanner> | null = null;
 
@@ -43,6 +61,7 @@ function view(): [string, (() => void)?] {
   switch (data.state) {
     case 'idle':         return [renderIdle()];
     case 'scanning':     return [renderScanning(), startScanner];
+    case 'uploading':    return [renderUploading()];
     case 'amount-input': return [renderAmountInput()];
     case 'generating':   return [renderGenerating()];
     case 'result':       return [renderResult(), renderResultCanvas];
@@ -50,26 +69,68 @@ function view(): [string, (() => void)?] {
   }
 }
 
+function renderUploading(): string {
+  return `
+    <div class="screen generating-screen">
+      <div id="file-reader" class="file-reader"></div>
+      <div class="spinner"></div>
+      <p>Membaca gambar QRIS...</p>
+    </div>
+  `;
+}
+
 // ── Idle ───────────────────────────────────────────────
 
 function renderIdle(): string {
+  const history = loadHistory();
+  const merchant = loadMerchant();
   return `
     <div class="screen idle-screen">
       <div class="header">
         <h1>QRIS Bridge</h1>
         <p class="subtitle">Ubah QRIS statis menjadi dinamis dengan nominal transaksi</p>
       </div>
+      ${merchant ? `
+        <section class="saved-merchant">
+          <div class="saved-merchant-copy">
+            <span class="saved-merchant-label">QRIS tersimpan</span>
+            <strong>${esc(merchant.merchantName || 'Merchant')}</strong>
+            ${merchant.merchantCity ? `<span>${esc(merchant.merchantCity)}</span>` : ''}
+          </div>
+          <button class="saved-merchant-remove" id="btn-remove-merchant" aria-label="Hapus QRIS tersimpan">Hapus</button>
+        </section>
+        <button class="btn btn-primary btn-full" id="btn-use-merchant">Buat QR Transaksi</button>
+      ` : ''}
       <div class="actions">
         <button class="btn btn-primary" id="btn-scan">
           <span class="btn-icon">📷</span>
-          <span>Scan QRIS</span>
+          <span>${merchant ? 'Ganti QRIS dengan Kamera' : 'Scan QRIS'}</span>
         </button>
         <button class="btn btn-secondary" id="btn-upload">
           <span class="btn-icon">🖼️</span>
-          <span>Upload QRIS</span>
+          <span>${merchant ? 'Ganti QRIS dari Gambar' : 'Upload QRIS'}</span>
         </button>
         <input type="file" id="file-input" accept="image/*" style="display:none" />
       </div>
+      ${history.length ? `
+        <section class="history-section">
+          <div class="history-header">
+            <h2>Riwayat Terbaru</h2>
+            <button class="history-clear" id="btn-clear-history">Hapus semua</button>
+          </div>
+          <div class="history-list">
+            ${history.map(entry => `
+              <button class="history-item" data-history-id="${entry.id}">
+                <span class="history-info">
+                  <span class="history-merchant">${esc(entry.merchantName || 'Merchant')}</span>
+                  <span class="history-date">${formatHistoryDate(entry.createdAt)}</span>
+                </span>
+                <span class="history-amount">Rp${formatRupiah(Number(entry.amount))}</span>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      ` : ''}
       <p class="footer-note">Mendukung semua QRIS statis standar EMVCo</p>
     </div>
   `;
@@ -83,6 +144,12 @@ function bindIdle(): void {
   document.getElementById('file-input')!.addEventListener('change', (e) => {
     uploadFile(e.target as HTMLInputElement);
   });
+  document.querySelectorAll<HTMLElement>('[data-history-id]').forEach(item => {
+    item.addEventListener('click', () => openHistory(item.dataset.historyId!));
+  });
+  document.getElementById('btn-clear-history')?.addEventListener('click', clearHistory);
+  document.getElementById('btn-use-merchant')?.addEventListener('click', useSavedMerchant);
+  document.getElementById('btn-remove-merchant')?.addEventListener('click', removeSavedMerchant);
 }
 
 // ── Scanning ───────────────────────────────────────────
@@ -235,6 +302,7 @@ function renderResult(): string {
       </div>
 
       <div class="result-actions">
+        ${supportsFileSharing() ? '<button class="btn btn-primary btn-full" id="btn-share">Bagikan QR</button>' : ''}
         <button class="btn btn-primary btn-full" id="btn-download">⬇️ Simpan QR</button>
         <button class="btn btn-secondary btn-full" id="btn-rescan">Scan Lagi</button>
       </div>
@@ -250,6 +318,7 @@ function renderResultCanvas(): void {
 }
 
 function bindResult(): void {
+  document.getElementById('btn-share')?.addEventListener('click', share);
   document.getElementById('btn-download')!.addEventListener('click', download);
   document.getElementById('btn-rescan')!.addEventListener('click', reset);
 }
@@ -311,7 +380,11 @@ async function uploadFile(input: HTMLInputElement): Promise<void> {
   const file = input.files?.[0];
   if (!file) return;
 
-  scanner = createScanner('__phantom__');
+  input.value = '';
+  data.state = 'uploading';
+  render();
+
+  scanner = createScanner('file-reader');
   try {
     const decoded = await scanner.scanFile(file);
     scanner = null;
@@ -339,6 +412,7 @@ async function generate(): Promise<void> {
     data.merchantName = parsed.merchantName || data.merchantName;
     data.merchantCity = parsed.merchantCity || data.merchantCity;
     data.state = 'result';
+    saveHistory();
     render();
   } catch (err) {
     data.errorMessage = err instanceof QRISParseError
@@ -353,12 +427,77 @@ async function download(): Promise<void> {
   const url = await generateQRISDataURL(data.dynamicPayload, { width: 400, margin: 4 });
   const a = document.createElement('a');
   a.href = url;
-  a.download = `qris-${data.merchantName || 'merchant'}-${data.amount}.png`;
+  a.download = qrFileName();
   a.click();
+}
+
+async function share(): Promise<void> {
+  const url = await generateQRISDataURL(data.dynamicPayload, { width: 400, margin: 4 });
+  const blob = await fetch(url).then(response => response.blob());
+  const file = new File([blob], qrFileName(), { type: 'image/png' });
+
+  if (!navigator.canShare({ files: [file] })) return;
+
+  try {
+    await navigator.share({
+      title: 'QRIS Bridge',
+      text: `QRIS ${data.merchantName} - Rp${formatRupiah(Number(data.amount))}`,
+      files: [file],
+    });
+  } catch (err) {
+    if (!(err instanceof DOMException && err.name === 'AbortError')) await download();
+  }
 }
 
 function reset(): void {
   data = freshData();
+  render();
+}
+
+function openHistory(id: string): void {
+  const entry = loadHistory().find(item => item.id === id);
+  if (!entry) return;
+
+  data = {
+    state: 'result',
+    rawPayload: '',
+    merchantName: entry.merchantName,
+    merchantCity: entry.merchantCity,
+    amount: entry.amount,
+    dynamicPayload: entry.dynamicPayload,
+    errorMessage: '',
+  };
+  render();
+}
+
+function clearHistory(): void {
+  if (!window.confirm('Hapus seluruh riwayat transaksi?')) return;
+  try {
+    localStorage.removeItem(HISTORY_KEY);
+  } catch {
+    // Storage may be blocked by browser privacy settings.
+  }
+  render();
+}
+
+function useSavedMerchant(): void {
+  const merchant = loadMerchant();
+  if (!merchant) return;
+
+  data.rawPayload = merchant.rawPayload;
+  data.merchantName = merchant.merchantName;
+  data.merchantCity = merchant.merchantCity;
+  data.state = 'amount-input';
+  render();
+}
+
+function removeSavedMerchant(): void {
+  if (!window.confirm('Hapus QRIS merchant yang tersimpan?')) return;
+  try {
+    localStorage.removeItem(MERCHANT_KEY);
+  } catch {
+    // Storage may be blocked by browser privacy settings.
+  }
   render();
 }
 
@@ -367,10 +506,21 @@ function reset(): void {
 function handlePayload(raw: string): void {
   try {
     const parsed = parseQRIS(raw);
+    if (parsed.poiMethod !== '11' || parsed.amount !== null) {
+      throw new QRISParseError(
+        'Gunakan QRIS statis tanpa nominal sebagai QRIS dasar',
+        QRISErrorCode.ALREADY_DYNAMIC,
+      );
+    }
     data.rawPayload = raw;
     data.merchantName = parsed.merchantName;
     data.merchantCity = parsed.merchantCity;
     data.state = 'amount-input';
+    saveMerchant({
+      rawPayload: raw,
+      merchantName: parsed.merchantName,
+      merchantCity: parsed.merchantCity,
+    });
     render();
   } catch (err) {
     data.errorMessage = err instanceof QRISParseError
@@ -391,6 +541,86 @@ function formatRupiahShort(n: number): string {
   if (n >= 1_000_000) return `Rp${n / 1_000_000}jt`;
   if (n >= 1_000) return `Rp${n / 1_000}rb`;
   return `Rp${n}`;
+}
+
+function formatHistoryDate(timestamp: number): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(timestamp);
+}
+
+function loadHistory(): HistoryEntry[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    if (!Array.isArray(stored)) return [];
+    return stored.filter((entry): entry is HistoryEntry => (
+      typeof entry === 'object' && entry !== null
+      && typeof entry.id === 'string'
+      && typeof entry.merchantName === 'string'
+      && typeof entry.merchantCity === 'string'
+      && typeof entry.amount === 'string'
+      && typeof entry.dynamicPayload === 'string'
+      && typeof entry.createdAt === 'number'
+    )).slice(0, HISTORY_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(): void {
+  const entry: HistoryEntry = {
+    id: String(Date.now()),
+    merchantName: data.merchantName,
+    merchantCity: data.merchantCity,
+    amount: data.amount,
+    dynamicPayload: data.dynamicPayload,
+    createdAt: Date.now(),
+  };
+
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([entry, ...loadHistory()].slice(0, HISTORY_LIMIT)));
+  } catch {
+    // The generated QR remains usable when storage is unavailable or full.
+  }
+}
+
+function loadMerchant(): SavedMerchant | null {
+  try {
+    const merchant: unknown = JSON.parse(localStorage.getItem(MERCHANT_KEY) || 'null');
+    return isSavedMerchant(merchant) ? merchant : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSavedMerchant(value: unknown): value is SavedMerchant {
+  if (typeof value !== 'object' || value === null) return false;
+  const merchant = value as Record<string, unknown>;
+  return typeof merchant.rawPayload === 'string'
+    && typeof merchant.merchantName === 'string'
+    && typeof merchant.merchantCity === 'string';
+}
+
+function saveMerchant(merchant: SavedMerchant): void {
+  try {
+    localStorage.setItem(MERCHANT_KEY, JSON.stringify(merchant));
+  } catch {
+    // The current transaction remains usable when storage is unavailable.
+  }
+}
+
+function supportsFileSharing(): boolean {
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+  const file = new File([], 'qris.png', { type: 'image/png' });
+  return navigator.canShare({ files: [file] });
+}
+
+function qrFileName(): string {
+  const merchant = (data.merchantName || 'merchant').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+  return `qris-${merchant || 'merchant'}-${data.amount}.png`;
 }
 
 function esc(s: string): string {
