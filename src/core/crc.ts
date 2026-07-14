@@ -1,9 +1,9 @@
 /**
- * CRC-16 CCITT / XMODEM (polynomial 0x1021, initial value 0xFFFF).
+ * CRC-16/CCITT-FALSE (polynomial 0x1021, initial value 0xFFFF).
  * Used as tag 63 in all QRIS TLV payloads.
  *
- * The CRC is computed over the ID+Length+Value of every tag
- * EXCLUDING tag 63 (CRC) itself. The result is 4 uppercase hex chars.
+ * The CRC is computed over every preceding tag plus the `6304` CRC header.
+ * The result is 4 uppercase hex chars.
  */
 
 const POLY = 0x1021;

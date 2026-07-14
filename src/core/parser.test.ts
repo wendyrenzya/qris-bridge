@@ -7,21 +7,20 @@ import { TAG } from './qris';
 // Verified-valid QRIS payload (parsed by hand and by external tools)
 const VALID_STATIC_PAYLOAD =
   '000201' +           // 00: payload format = "01"
-  '020211' +           // 02: poi method = "11" (static)
+  '010211' +           // 01: poi method = "11" (static)
   '26380015ID.CO.ASPI.QRIS0115MCHT12345678901' +  // 26: merchant account
-  '51040000' +         // 51: category
   '52045812' +         // 52: MCC
   '5303360' +          // 53: currency = "360"
-  '5702ID' +           // 57: country = "ID"
-  '5818Toko Sumber Rezeki' +  // 58: merchant name
-  '5908Surabaya' +     // 59: city
-  '600560264' +        // 60: postal code
+  '5802ID' +           // 58: country = "ID"
+  '5918Toko Sumber Rezeki' +  // 59: merchant name
+  '6008Surabaya' +     // 60: city
+  '610560264' +        // 61: postal code
   '62130709KASIR 001'; // 62: additional data
 
 // Pre-computed CRC for the payload above
 function makeValidPayload(): string {
-  const crc = crc16(VALID_STATIC_PAYLOAD);
-  return VALID_STATIC_PAYLOAD + TAG.CRC + '04' + crc;
+  const crcInput = VALID_STATIC_PAYLOAD + TAG.CRC + '04';
+  return crcInput + crc16(crcInput);
 }
 
 describe('crc16', () => {
@@ -50,6 +49,10 @@ describe('parseTLV', () => {
 
   it('throws on truncated data', () => {
     expect(() => parseTLV('000008ABC')).toThrow(QRISParseError);
+  });
+
+  it('throws on an incomplete trailing header', () => {
+    expect(() => parseTLV('0002010')).toThrow(QRISParseError);
   });
 });
 
@@ -108,7 +111,7 @@ describe('makeDynamic', () => {
     const reparsed = parseQRIS(dynamicPayload);
 
     expect(reparsed.poiMethod).toBe('12');
-    expect(reparsed.amount).toBe('2500000');
+    expect(reparsed.amount).toBe('25000');
     expect(validateCRC(dynamicPayload)).toBe(true);
   });
 
@@ -132,21 +135,39 @@ describe('makeDynamic', () => {
     expect(reparsed.merchantAccount.guid).toBe('ID.CO.ASPI.QRIS');
   });
 
+  it('preserves merchant-specific tags', () => {
+    const payloadWithoutCrc = VALID_STATIC_PAYLOAD.replace(
+      '26380015ID.CO.ASPI.QRIS0115MCHT12345678901',
+      '26380015ID.CO.ASPI.QRIS0115MCHT12345678901' + '2705EXTRA',
+    );
+    const crcInput = payloadWithoutCrc + TAG.CRC + '04';
+    const parsed = parseQRIS(crcInput + crc16(crcInput));
+
+    const reparsed = parseQRIS(makeDynamic(parsed, 50000));
+    expect(reparsed.rawTags.get('27')?.value).toBe('EXTRA');
+  });
+
   it('handles small amounts', () => {
     const payload = makeValidPayload();
     const parsed = parseQRIS(payload);
 
     const dynamicPayload = makeDynamic(parsed, 500);
     const reparsed = parseQRIS(dynamicPayload);
-    expect(reparsed.amount).toBe('50000');
+    expect(reparsed.amount).toBe('500');
   });
 
-  it('handles zero amount', () => {
+  it('rejects zero amount', () => {
     const payload = makeValidPayload();
     const parsed = parseQRIS(payload);
-    const dynamicPayload = makeDynamic(parsed, 0);
-    const reparsed = parseQRIS(dynamicPayload);
-    expect(reparsed.amount).toBe('0');
+    expect(() => makeDynamic(parsed, 0)).toThrow(QRISParseError);
+  });
+
+  it('does not mutate the parsed static payload', () => {
+    const parsed = parseQRIS(makeValidPayload());
+    makeDynamic(parsed, 25000);
+
+    expect(parsed.poiMethod).toBe('11');
+    expect(parsed.rawTags.get(TAG.POI_METHOD)?.value).toBe('11');
   });
 });
 
@@ -157,7 +178,7 @@ describe('round-trip', () => {
     const dynamic1 = makeDynamic(parsed1, 15000);
     const parsed2 = parseQRIS(dynamic1);
 
-    expect(parsed2.amount).toBe('1500000');
+    expect(parsed2.amount).toBe('15000');
     expect(parsed2.poiMethod).toBe('12');
     expect(parsed2.merchantAccount.guid).toBe(parsed1.merchantAccount.guid);
     expect(parsed2.merchantName).toBe(parsed1.merchantName);

@@ -2,11 +2,12 @@
 
 ## v1.0 — Web App (current focus)
 
-- [ ] **App shell** — Build the SPA UI in `src/app/`
-- [ ] **Scan flow** — Camera capture of static QRIS
-- [ ] **Amount input** — User enters transaction amount
-- [ ] **Dynamic QR display** — Render the resulting dynamic QR code
-- [ ] **Share/download** — Save or share the generated QR image
+- [x] **App shell** - Build the SPA UI in `src/app/`
+- [x] **Scan flow** - Camera capture and image upload of static QRIS
+- [x] **Amount input** - User enters transaction amount
+- [x] **Dynamic QR display** - Render the resulting dynamic QR code
+- [x] **Download** - Save the generated QR image
+- [ ] **Share** - Share the generated QR image with the Web Share API
 
 ## Future
 

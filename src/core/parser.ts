@@ -10,7 +10,9 @@ export function parseTLV(raw: string): Map<string, { length: string; value: stri
   let pos = 0;
 
   while (pos < raw.length) {
-    if (pos + 4 > raw.length) break;
+    if (pos + 4 > raw.length) {
+      throw new QRISParseError(`Incomplete TLV header at position ${pos}`, QRISErrorCode.TRUNCATED);
+    }
 
     const id = raw.slice(pos, pos + 2);
     const lenStr = raw.slice(pos + 2, pos + 4);
@@ -72,7 +74,15 @@ export enum QRISErrorCode {
   INVALID_FORMAT = 'INVALID_FORMAT',
 }
 
-const REQUIRED_TAGS = [TAG.PAYLOAD_FORMAT, TAG.POI_METHOD, TAG.MERCHANT_ACCOUNT, TAG.CURRENCY, TAG.COUNTRY_CODE, TAG.CRC];
+const REQUIRED_TAGS = [TAG.PAYLOAD_FORMAT, TAG.POI_METHOD, TAG.CURRENCY, TAG.COUNTRY_CODE, TAG.CRC];
+
+function findMerchantAccount(tags: Map<string, { length: string; value: string }>) {
+  for (let id = 26; id <= 51; id++) {
+    const tag = tags.get(String(id).padStart(2, '0'));
+    if (tag) return tag;
+  }
+  return undefined;
+}
 
 /**
  * Parse a QRIS TLV string into a structured object.
@@ -95,10 +105,21 @@ export function parseQRIS(raw: string): ParsedQRIS {
     }
   }
 
+  const merchantAccountTag = findMerchantAccount(tags);
+  if (!merchantAccountTag) {
+    throw new QRISParseError(
+      'Missing merchant account template (tag 26-51)',
+      QRISErrorCode.MISSING_REQUIRED,
+    );
+  }
+
   // Validate CRC
   const crcTag = tags.get(TAG.CRC)!;
+  if (crcTag.length !== '04' || !raw.endsWith(`${TAG.CRC}04${crcTag.value}`)) {
+    throw new QRISParseError('CRC tag must be the final tag with length 04', QRISErrorCode.MALFORMED);
+  }
   const dataUpToCrc = getDataExcludingCRC(raw);
-  const computedCrc = crc16(dataUpToCrc);
+  const computedCrc = crc16(`${dataUpToCrc}${TAG.CRC}04`);
   if (computedCrc !== crcTag.value.toUpperCase()) {
     throw new QRISParseError(
       `CRC mismatch: computed ${computedCrc}, got ${crcTag.value}`,
@@ -114,7 +135,7 @@ export function parseQRIS(raw: string): ParsedQRIS {
     );
   }
 
-  const merchantAccount = parseMerchantAccount(tags.get(TAG.MERCHANT_ACCOUNT)!.value);
+  const merchantAccount = parseMerchantAccount(merchantAccountTag.value);
 
   // Parse additional data (tag 62) sub-TLVs
   const additionalDataTag = tags.get(TAG.ADDITIONAL_DATA);
@@ -129,7 +150,6 @@ export function parseQRIS(raw: string): ParsedQRIS {
     payloadFormat,
     poiMethod: tags.get(TAG.POI_METHOD)!.value,
     merchantAccount,
-    merchantCategory: tags.get(TAG.MERCHANT_CATEGORY)?.value ?? '',
     mcc: tags.get(TAG.MCC)?.value ?? '',
     currency: tags.get(TAG.CURRENCY)!.value,
     amount: tags.get(TAG.AMOUNT)?.value ?? null,
@@ -144,7 +164,7 @@ export function parseQRIS(raw: string): ParsedQRIS {
   };
 }
 
-/** Extract all TLV segments before tag 63 (CRC) — the data CRC is computed over */
+/** Extract all TLV segments before tag 63 (CRC) - the data CRC is computed over */
 export function getDataExcludingCRC(raw: string): string {
   // Find the position where tag 63 starts and return everything before it
   let pos = 0;
@@ -178,7 +198,9 @@ export function validateCRC(raw: string): boolean {
 
     if (id === TAG.CRC) {
       const value = raw.slice(pos + 4, pos + 4 + len);
-      return crc16(data) === value.toUpperCase();
+      return len === 4
+        && pos + 8 === raw.length
+        && crc16(`${data}${TAG.CRC}04`) === value.toUpperCase();
     }
     pos += 4 + len;
   }
@@ -190,30 +212,8 @@ export function serializeQRIS(parsed: ParsedQRIS): string {
   const tags = parsed.rawTags;
   let result = '';
 
-  // Tags in spec order
-  const order = [
-    TAG.PAYLOAD_FORMAT,
-    TAG.POI_METHOD,
-    TAG.MERCHANT_ACCOUNT,
-    TAG.MERCHANT_CATEGORY,
-    TAG.MCC,
-    TAG.CURRENCY,
-    TAG.AMOUNT,
-    TAG.TIP_INDICATOR,
-    TAG.COUNTRY_CODE,
-    TAG.MERCHANT_NAME,
-    TAG.MERCHANT_CITY,
-    TAG.POSTAL_CODE,
-    TAG.POI_DATA,
-    TAG.ADDITIONAL_DATA,
-    TAG.MERCHANT_LANG,
-  ];
-
-  for (const tagId of order) {
-    const tlv = tags.get(tagId);
-    if (tlv) {
-      result += tagId + tlv.length + tlv.value;
-    }
+  for (const [tagId, tlv] of tags) {
+    if (tagId !== TAG.CRC) result += tagId + tlv.length + tlv.value;
   }
 
   // Add CRC

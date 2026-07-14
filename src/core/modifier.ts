@@ -1,5 +1,5 @@
 import { crc16 } from './crc';
-import { TAG, POI_DYNAMIC, type ParsedQRIS, type ModifyOptions } from './qris';
+import { TAG, POI_DYNAMIC, POI_STATIC, type ParsedQRIS, type ModifyOptions } from './qris';
 import { QRISParseError, QRISErrorCode, parseTLV } from './parser';
 
 /**
@@ -7,7 +7,7 @@ import { QRISParseError, QRISErrorCode, parseTLV } from './parser';
  *
  * Changes:
  * - Adds tag 54 (transaction amount)
- * - Changes tag 02 from "11" to "12" (dynamic indicator)
+ * - Changes tag 01 from "11" to "12" (dynamic indicator)
  * - Updates tag 62 sub-tag 07 (terminal label) if provided
  * - Updates tag 59/60 if provided
  * - Recalculates tag 63 CRC
@@ -17,15 +17,24 @@ export function makeDynamic(
   amount: number,
   options: ModifyOptions = {},
 ): string {
-  if (parsed.amount !== null) {
+  if (parsed.amount !== null || parsed.poiMethod !== POI_STATIC) {
     throw new QRISParseError(
       'QRIS already has transaction amount (already dynamic)',
       QRISErrorCode.ALREADY_DYNAMIC,
     );
   }
 
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new QRISParseError(
+      'Amount must be a positive integer in Rupiah',
+      QRISErrorCode.INVALID_FORMAT,
+    );
+  }
+
   // Clone raw tags
-  const tags = new Map(parsed.rawTags);
+  const tags = new Map(
+    Array.from(parsed.rawTags, ([id, tlv]) => [id, { ...tlv }]),
+  );
 
   // 1. Update POI method: static → dynamic
   const poi = tags.get(TAG.POI_METHOD)!;
@@ -33,9 +42,8 @@ export function makeDynamic(
   poi.length = String(POI_DYNAMIC.length).padStart(2, '0');
 
   // 2. Add transaction amount (tag 54)
-  // Per EMVCo MPQR: amount in smallest currency unit, no decimal point
-  // IDR has exponent 2, so Rp 100,000 = 10000000 (cents already included)
-  const amountStr = String(Math.round(amount * 100));
+  // Tag 54 uses the currency's major unit. IDR has no fractional denomination.
+  const amountStr = String(amount);
   tags.set(TAG.AMOUNT, {
     length: String(amountStr.length).padStart(2, '0'),
     value: amountStr,
@@ -83,8 +91,8 @@ export function makeDynamic(
   }
 
   // 5. Build data before CRC for recalculation
-  const crcData = buildPreCRC(tags);
-  const newCrc = crc16(crcData);
+  const payload = buildPayload(tags);
+  const newCrc = crc16(`${payload}${TAG.CRC}04`);
 
   tags.set(TAG.CRC, {
     length: '04',
@@ -92,35 +100,18 @@ export function makeDynamic(
   });
 
   // 6. Serialize full TLV
-  return buildFull(crcData, newCrc);
+  return buildFull(payload, newCrc);
 }
 
 /** Build the TLV string up to (but not including) tag 63 */
-function buildPreCRC(tags: Map<string, { length: string; value: string }>): string {
-  const order = [
-    TAG.PAYLOAD_FORMAT,
-    TAG.POI_METHOD,
-    TAG.MERCHANT_ACCOUNT,
-    TAG.MERCHANT_CATEGORY,
-    TAG.MCC,
-    TAG.CURRENCY,
-    TAG.AMOUNT,
-    TAG.TIP_INDICATOR,
-    TAG.COUNTRY_CODE,
-    TAG.MERCHANT_NAME,
-    TAG.MERCHANT_CITY,
-    TAG.POSTAL_CODE,
-    TAG.POI_DATA,
-    TAG.ADDITIONAL_DATA,
-    TAG.MERCHANT_LANG,
-  ];
-
+function buildPayload(tags: Map<string, { length: string; value: string }>): string {
   let result = '';
-  for (const tagId of order) {
-    const tlv = tags.get(tagId);
-    if (tlv) {
-      result += tagId + tlv.length + tlv.value;
-    }
+  const orderedTags = Array.from(tags.entries())
+    .filter(([tagId]) => tagId !== TAG.CRC)
+    .sort(([left], [right]) => Number(left) - Number(right));
+
+  for (const [tagId, tlv] of orderedTags) {
+    result += tagId + tlv.length + tlv.value;
   }
   return result;
 }

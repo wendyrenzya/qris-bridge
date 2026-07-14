@@ -69,5 +69,5 @@ Validate the CRC-16 checksum of a QRIS payload without full parsing.
 
 - **Format:** EMVCo MPQR (Merchant Presented QR)
 - **Encoding:** TLV (Tag-Length-Value) with 2-digit tag IDs
-- **CRC:** CRC-16 CCITT/XMODEM (polynomial `0x1021`, init `0xFFFF`)
-- **Currency:** IDR (code `360`, exponent 2)
+- **CRC:** CRC-16/CCITT-FALSE (polynomial `0x1021`, init `0xFFFF`)
+- **Currency:** IDR (code `360`)

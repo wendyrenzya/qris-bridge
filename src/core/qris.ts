@@ -1,18 +1,18 @@
 /** QRIS TLV tag IDs */
 export const TAG = {
   PAYLOAD_FORMAT: '00',
-  POI_METHOD: '02',
+  POI_METHOD: '01',
   MERCHANT_ACCOUNT: '26',
-  MERCHANT_CATEGORY: '51',
   MCC: '52',
   CURRENCY: '53',
   AMOUNT: '54',
   TIP_INDICATOR: '55',
-  COUNTRY_CODE: '57',
-  MERCHANT_NAME: '58',
-  MERCHANT_CITY: '59',
-  POSTAL_CODE: '60',
-  POI_DATA: '61',
+  TIP_FIXED_FEE: '56',
+  TIP_PERCENTAGE: '57',
+  COUNTRY_CODE: '58',
+  MERCHANT_NAME: '59',
+  MERCHANT_CITY: '60',
+  POSTAL_CODE: '61',
   ADDITIONAL_DATA: '62',
   CRC: '63',
   MERCHANT_LANG: '64',
@@ -30,7 +30,6 @@ export interface ParsedQRIS {
   /** "11" = static, "12" = dynamic */
   poiMethod: string;
   merchantAccount: MerchantAccount;
-  merchantCategory: string;
   mcc: string;
   currency: string;
   /** Present only in dynamic QRIS */
