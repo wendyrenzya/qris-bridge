@@ -18,5 +18,5 @@
 - Installable PWA with offline asset caching and application icons
 - Native file sharing for generated QR images with download fallback
 - Local transaction history and reusable saved merchant QRIS
-- Public usage and Laundry App WebView integration guides
+- Public usage and WebView integration guides
 - Fixed image upload scanning by providing `html5-qrcode` with a real DOM container

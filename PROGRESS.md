@@ -21,7 +21,7 @@ Last updated: 2026-07-15
 - Web Share API integration for generated QR images
 - Local history for the 10 most recent transactions with offline QR reopening
 - Saved static merchant QRIS for repeated local transactions without rescanning
-- Public usage and Laundry App WebView integration documentation
+- Public usage and WebView integration documentation
 
 ## Key decisions
 
