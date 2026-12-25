@@ -4,6 +4,10 @@ Convert static QRIS codes to dynamic QRIS codes with transaction amounts.
 
 QRIS Bridge parses static QRIS TLV payloads, injects a transaction amount (tag 54), switches the POI method from static (`11`) to dynamic (`12`), recalculates the CRC-16 checksum, and outputs a valid dynamic QRIS string ready to be rendered as a QR code. Built per the EMVCo MPQR specification.
 
+![From static QRIS to dynamic QRIS](docs/alur.jpg)
+
+The merchant and QRIS shown here are made-up samples.
+
 ## Features
 
 - **Parse** QRIS TLV strings with full CRC validation
