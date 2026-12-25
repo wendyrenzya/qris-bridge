@@ -45,5 +45,4 @@ The project is structured as a library (`src/core/`) with an optional app (`src/
 
 ## What's next
 
-1. Implement the Laundry App integration documented in `laundry-app.md` when requested.
-2. Test installation, offline use, camera scanning, sharing, and generated QRIS payloads on physical devices.
+1. Test installation, offline use, camera scanning, sharing, and generated QRIS payloads on physical devices.

@@ -41,9 +41,7 @@ await generateQRIS(dynamicPayload, canvas);
 See `src/core/qris.ts` for the full API surface.
 
 For deployment, browser/WebView integration, operational caveats, and public
-usage examples, see [`PUBLIC-USAGE.md`](PUBLIC-USAGE.md). The planned integration
-with [`wendyrenzya/laundry-app`](https://github.com/wendyrenzya/laundry-app) is
-documented in [`laundry-app.md`](laundry-app.md).
+usage examples, see [`PUBLIC-USAGE.md`](PUBLIC-USAGE.md).
 
 ## Scripts
 
